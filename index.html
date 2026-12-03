@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>車牌查詢｜內湖國小</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Barlow+Condensed:wght@600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#f4f3ef; --ink:#161616; --muted:#5b5b57; --line:#d6d4cc;
+    --plate:#ffffff; --accent:#1d5a46; --warn:#8a2a12; --warnbg:#fbeee8;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Noto Sans TC",system-ui,sans-serif;font-size:17px;line-height:1.5}
+  ::selection{background:#cfe3da}
+  main{max-width:560px;margin:0 auto;padding:10px 16px 48px}
+  h1{font-size:14px;font-weight:500;color:var(--muted);margin:0 0 4px}
+  .search{padding:4px 0 8px;scroll-margin-top:8px}
+  label{display:block;font-size:20px;font-weight:700;margin-bottom:6px}
+  input{width:100%;font:600 34px/1.2 "Barlow Condensed","Noto Sans TC",sans-serif;
+    letter-spacing:.06em;text-transform:uppercase;padding:12px 14px;
+    border:2px solid var(--ink);border-radius:12px;background:#fff;color:var(--ink);caret-color:var(--accent)}
+  input::placeholder{color:#8d8c86;letter-spacing:.02em;font:400 20px "Noto Sans TC",sans-serif;text-transform:none}
+  input:focus{outline:3px solid var(--accent);outline-offset:2px}
+  form{display:flex;gap:8px;margin:0}
+  form input{flex:1;min-width:0}
+  button{flex:none;width:96px;border:0;border-radius:12px;background:var(--accent);color:#fff;
+    font:700 22px "Noto Sans TC",sans-serif;cursor:pointer}
+  button:hover{background:#174a3a}
+  button:active{transform:translateY(1px)}
+  button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+  button:disabled{background:#8fa89f;cursor:wait}
+  .hint{font-size:14px;color:var(--muted);margin-top:6px}
+  #out{margin-top:4px;scroll-margin-top:8px}
+  .item{display:flex;gap:14px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+  .plate{flex:none;width:148px;text-align:center;background:var(--plate);border:2px solid var(--ink);
+    border-radius:8px;padding:4px 10px;font:600 30px/1.15 "Barlow Condensed",sans-serif;letter-spacing:.04em;
+    font-variant-numeric:tabular-nums}
+  .who{font-size:21px;font-weight:700}
+  .meta{font-size:15px;color:var(--muted)}
+  .note{font-size:15px;color:var(--ink)}
+  .tag{font-size:13px;font-weight:500;color:var(--accent);border:1px solid var(--accent);border-radius:6px;padding:0 6px;margin-left:6px;vertical-align:2px}
+  .none{background:var(--warnbg);color:var(--warn);border-radius:12px;padding:16px;font-size:18px}
+  .none b{display:block;font-size:22px;margin-bottom:4px}
+  .foot{margin-top:28px;font-size:14px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px}
+  .foot span{white-space:nowrap}
+  .state{color:var(--muted);padding:18px 0}
+  @media (max-width:380px){.plate{width:124px;font-size:25px;padding:4px 6px}.who{font-size:19px}button{width:80px;font-size:20px}}
+</style>
+</head>
+<body>
+<main>
+  <h1>內湖國小 教職員車輛</h1>
+  <div class="search" id="box">
+    <label for="q">查車牌</label>
+    <form id="f" role="search">
+      <input id="q" type="search" inputmode="text" enterkeyhint="search" autocomplete="off" autocapitalize="characters"
+             spellcheck="false" placeholder="車牌 4 碼以上" aria-describedby="hint">
+      <button id="go" type="submit">查詢</button>
+    </form>
+    <div class="hint" id="hint">至少打 4 碼再按「查詢」。不用打「-」。</div>
+  </div>
+  <div id="out" aria-live="polite"><div class="state">輸入車牌後按「查詢」，下面就會顯示車主。</div></div>
+  <div class="foot" id="foot"></div>
+</main>
+<script>
+  // 後端：Apps Script「車牌查詢」網頁應用程式（執行身分：擁有者｜存取：所有人）。
+  // fetch 不帶 cookie（credentials:'omit'），瀏覽器登入幾個 Google 帳號都不影響。
+  var API = 'https://script.google.com/macros/s/AKfycbxkYoMKquPjpT7MavUy8zyMWl637fBg8PDmGMvnZMV_O-zPqyfqt-82fnFJQdUhgKPx/exec';
+  function api(qs){
+    var ctl = window.AbortController ? new AbortController() : null;
+    var t = ctl ? setTimeout(function(){ ctl.abort(); }, 20000) : null;
+    return fetch(API + '?' + qs, { credentials:'omit', cache:'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function(r){ if(!r.ok) throw new Error('連線錯誤 ' + r.status); return r.json(); })
+      .finally(function(){ if(t) clearTimeout(t); });
+  }
+  var MIN = 4, seq = 0;
+  var norm = function(s){ return String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,''); };
+  function el(tag, cls, text){ var e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
+  function show(node){ var out=document.getElementById('out'); out.innerHTML=''; out.appendChild(node); }
+
+  function doSearch(ev){
+    if(ev) ev.preventDefault();
+    var q = norm(document.getElementById('q').value), btn = document.getElementById('go');
+    if(!q){ show(el('div','state','輸入車牌後按「查詢」，下面就會顯示車主。')); return; }
+    if(q.length < MIN){ show(el('div','state','再多打幾碼（至少 '+MIN+' 碼）。')); return; }
+    show(el('div','state','查詢中…'));
+    btn.disabled = true; btn.textContent = '查詢中';
+    var my = ++seq;
+    var done = function(){ btn.disabled = false; btn.textContent = '查詢'; };
+    api('q='+encodeURIComponent(q))
+      .then(function(d){ if(my === seq){ done(); if(d.ok === false && d.error){ fail(d.error); } else { render(q, d); } } })
+      .catch(function(e){ if(my === seq){ done(); fail(e); } });
+    document.getElementById('q').blur();
+  }
+
+  function render(q, d){
+    var out = document.getElementById('out'); out.innerHTML = '';
+    if(!d.rows.length){
+      var n = el('div','none'); n.appendChild(el('b',null,'名冊裡沒有「'+q+'」'));
+      n.appendChild(document.createTextNode('可能是未登記的車，請把車牌告訴總務處。'));
+      out.appendChild(n); reveal(); return;
+    }
+    d.rows.forEach(function(r){
+      var it = el('div','item');
+      it.appendChild(el('div','plate', r.plate));
+      var info = el('div');
+      var who = el('div','who', r.name);
+      if(r.role && r.role !== '教職員') who.appendChild(el('span','tag', r.role));
+      info.appendChild(who);
+      info.appendChild(el('div','meta', [r.unit, r.kind, r.model].filter(Boolean).join('｜')));
+      if(r.note) info.appendChild(el('div','note', r.note));
+      it.appendChild(info); out.appendChild(it);
+    });
+    reveal();
+  }
+
+  function fail(e){
+    var n=el('div','none'); n.appendChild(el('b',null,'查詢失敗'));
+    n.appendChild(document.createTextNode('請重新整理頁面；還是不行請通知總務處。（'+(e && e.name === 'AbortError' ? '連線逾時' : (e && e.message || e))+'）'));
+    show(n); reveal();
+  }
+
+  function reveal(){
+    setTimeout(function(){ document.getElementById('out').scrollIntoView({block:'start', behavior:'smooth'}); }, 150);
+  }
+
+  document.getElementById('q').addEventListener('focus', function(){
+    setTimeout(function(){ document.getElementById('box').scrollIntoView({block:'start'}); }, 300);
+  });
+
+  document.getElementById('f').addEventListener('submit', doSearch);
+  api('stats=1').then(function(d){
+    if(d.total == null) return;
+    var f = document.getElementById('foot'); f.innerHTML = '';
+    f.appendChild(el('span',null,'已登記 '+d.total+' 台（汽車 '+d.cars+'、機車 '+d.bikes+'）'));
+    f.appendChild(document.createElement('br'));
+    f.appendChild(el('span',null,'資料讀取時間 '+d.readAt+'；名冊由總務處維護'));
+  }).catch(function(){});
+</script>
+</body>
+</html>
